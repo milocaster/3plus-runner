@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>3Plus Runner Prototype</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #f0f4f8;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            font-family: 'Kanit', sans-serif;
+            overflow: hidden;
+            touch-action: none; /* Prevents zooming or scrolling on double-tap/drag */
+        }
+        #phone-frame {
+            position: relative;
+            width: 100%;
+            height: 100vh;
+            background: #fff;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            /* Mocking a phone frame if played on a wide desktop PC */
+            @media (min-width: 600px) {
+                max-width: 450px;
+                max-height: 800px;
+                border-radius: 36px;
+                height: 80vh;
+                border: 12px solid #222;
+                box-shadow: 0 20px 50px rgba(0,0,0,0.2);
+            }
+        }
+        #header {
+            background: linear-gradient(135deg, #0056b3, #0099ff);
+            color: white;
+            padding: 15px 20px;
+            font-size: 20px;
+            font-weight: 600;
+            text-align: center;
+            letter-spacing: 1px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+            z-index: 10;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            flex-grow: 1;
+            overflow: hidden;
+            background: linear-gradient(to bottom, #74ebd5, #ACB6E5);
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: #333;
+        }
+        #score-display {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            font-size: 28px;
+            font-weight: bold;
+            color: #fff;
+            text-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            background: rgba(0, 0, 0, 0.2);
+            padding: 5px 15px;
+            border-radius: 20px;
+        }
+        .screen {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 30px 25px;
+            border-radius: 24px;
+            text-align: center;
+            pointer-events: auto;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+            width: 75%;
+            max-height: 85%;
+            overflow-y: auto;
+            animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+        @keyframes popIn {
+            0% { transform: scale(0.8); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        @keyframes fadeOut {
+            to { opacity: 0; transform: scale(1.5) translateY(-30px); }
+        }
+        h1 { margin: 0 0 10px; color: #0056b3; font-size: 26px; }
+        p { margin: 0 0 20px; color: #666; font-size: 15px; line-height: 1.4; }
+        button {
+            background: linear-gradient(135deg, #FF512F 0%, #DD2476 100%);
+            color: white;
+            border: none;
+            padding: 14px 30px;
+            font-size: 18px;
+            font-weight: 600;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 6px 15px rgba(221, 36, 118, 0.4);
+            transition: transform 0.1s, box-shadow 0.2s;
+            font-family: inherit;
+            width: 100%;
+            margin-bottom: 15px;
+            /* Prevent touch delays */
+            touch-action: manipulation; 
+        }
+        button:active { transform: scale(0.95); box-shadow: 0 2px 5px rgba(221, 36, 118, 0.4); }
+        #game-over { display: none; }
+        #final-score { font-size: 32px; color: #FF512F; display: block; margin-top: 5px;}
+        
+        .leaderboard {
+            margin-top: 15px;
+            margin-bottom: 20px;
+            background: rgba(0,0,0,0.04);
+            border-radius: 12px;
+            padding: 12px;
+            font-size: 14px;
+            text-align: left;
+            border: 1px solid rgba(0,0,0,0.05);
+        }
+        .leaderboard h3 { margin: 0 0 10px; text-align: center; color: #444; font-size: 15px; }
+        .lb-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px dashed rgba(0,0,0,0.1); }
+        .lb-row:last-child { border-bottom: none; }
+        .lb-highlight { color: #DD2476; font-weight: bold; background: rgba(221, 36, 118, 0.1); padding: 0 5px; border-radius: 4px; }
+    </style>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;600;800&display=swap" rel="stylesheet">
+</head>
+<body>
+
+<div id="phone-frame">
+    <div id="header">3Plus Mini Games</div>
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+        <div id="ui-layer">
+            <div id="score-display">0</div>
+            
+            <div id="start-screen" class="screen">
+                <h1>Game Runner</h1>
+                <p>แตะหน้าจอเพื่อกระโดด<br><small>ระวัง! เกมจะเร็วขึ้นทุกๆ 2000 คะแนน</small></p>
+                <button id="start-btn">เริ่มเล่นเลย!</button>
+            </div>
+
+            <div id="game-over" class="screen">
+                <h1 style="color: #FF512F;">Game Over!</h1>
+                <p style="margin-bottom: 10px;">คะแนนทั้งหมดของคุณ<br><strong id="final-score">0</strong></p>
+                
+                <div class="leaderboard">
+                    <h3>🏆 อันดับประจำสัปดาห์ (จำลอง)</h3>
+                    <div class="lb-row"><span>1. 🥇 Bella_Fan</span><span>8,450</span></div>
+                    <div class="lb-row"><span>2. 🥈 Nadech_FC</span><span>6,120</span></div>
+                    <div class="lb-row lb-highlight"><span>3. 🥉 <span id="lb-your-name">You</span></span><span id="lb-your-score">0</span></div>
+                    <div class="lb-row"><span>4. ⭐️ User998</span><span>3,850</span></div>
+                </div>
+
+                <button id="restart-btn">เล่นอีกครั้ง</button>
+                <button id="share-btn" style="background: #0056b3; box-shadow: 0 6px 15px rgba(0, 86, 179, 0.4);">รับเหรียญ 3Plus</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreDisplay = document.getElementById('score-display');
+    const startScreen = document.getElementById('start-screen');
+    const gameOverScreen = document.getElementById('game-over');
+    const finalScoreDisplay = document.getElementById('final-score');
+    const lbYourScore = document.getElementById('lb-your-score');
+    
+    // --- VIBRATION LOGIC (Haptic Feedback) ---
+    function triggerVibration(type) {
+        // 1. Web API (ใช้งานได้บน Browser ของ Android หรือ Chrome/Edge ทั่วไป)
+        if (navigator.vibrate) {
+            if (type === 'coin') navigator.vibrate(20);          // สั่นตื้นๆ ตอนเก็บเหรียญ
+            else if (type === 'jump') navigator.vibrate(10);     // สั่นจิ๊ดเดียว ตอนแตะกระโดด
+            else if (type === 'dead') navigator.vibrate([100, 50, 100]); // สั่นเป็นจังหวะตอนชน
+            else if (type === 'levelup') navigator.vibrate([150, 50, 150]); 
+        }
+
+        // 2. JS Bridge (ไม้ตายสำหรับ 3Plus App บน iOS และ Android Native)
+        // เมื่อนำ HTML ไปรันในแอป iOS นักพัฒนา iOS จะมาดักจับ PostMessage เหล่านี้
+        // แล้วสั่ง UIImpactFeedbackGenerator ฝั่ง Hardware มือถือให้สั่นแบบสมจริงได้เลย!
+        try {
+            if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.gameHaptic) {
+                window.webkit.messageHandlers.gameHaptic.postMessage(type); // ส่งหา iOS App
+            } else if (window.AndroidBridge && window.AndroidBridge.gameHaptic) {
+                window.AndroidBridge.gameHaptic(type); // ส่งหา Android App
+            }
+        } catch(e) {}
+    }
+
+
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const initAudio = () => { if(audioCtx && audioCtx.state !== 'running') audioCtx.resume(); };
+    window.addEventListener('click', initAudio, { once: true });
+    window.addEventListener('keydown', initAudio, { once: true });
+
+    function playSound(type) {
+        triggerVibration(type); // <- สั่งสั่นพร้อมเสียงเสมอ!
+        
+        if(audioCtx.state === 'suspended') return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        const now = audioCtx.currentTime;
+
+        if (type === 'jump') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(300, now);
+            osc.frequency.exponentialRampToValueAtTime(700, now + 0.1);
+            gain.gain.setValueAtTime(0.2, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+            osc.start(now);
+            osc.stop(now + 0.1);
+        } else if (type === 'coin') {
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(880, now); // A5
+            osc.frequency.setValueAtTime(1318.51, now + 0.05); // E6
+            gain.gain.setValueAtTime(0.1, now);
+            gain.gain.linearRampToValueAtTime(0, now + 0.1);
+            osc.start(now);
+            osc.stop(now + 0.1);
+        } else if (type === 'levelup') {
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(440, now);
+            osc.frequency.setValueAtTime(554.37, now + 0.1);
+            osc.frequency.setValueAtTime(659.25, now + 0.2);
+            osc.frequency.setValueAtTime(880, now + 0.3);
+            gain.gain.setValueAtTime(0.2, now);
+            gain.gain.linearRampToValueAtTime(0, now + 0.6);
+            osc.start(now);
+            osc.stop(now + 0.6);
+        } else if (type === 'dead') {
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(150, now);
+            osc.frequency.exponentialRampToValueAtTime(40, now + 0.3);
+            gain.gain.setValueAtTime(0.2, now);
+            gain.gain.linearRampToValueAtTime(0, now + 0.3);
+            osc.start(now);
+            osc.stop(now + 0.3);
+        }
+    }
+
+    // Responsive Canvas Resizing
+    function resizeCanvas() {
+        const container = document.getElementById('game-container');
+        canvas.width = container.clientWidth;
+        canvas.height = container.clientHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    let animationId;
+    let frames = 0;
+    let score = 0;
+    let gameSpeed = 6;
+    let state = 'START'; 
+    let level = 1;
+
+    function checkLevelUp() {
+        let newLevel = Math.floor(score / 2000) + 1;
+        if (newLevel > level) {
+            level = newLevel;
+            gameSpeed += 2.5; 
+            playSound('levelup');
+            
+            const notif = document.createElement('div');
+            notif.innerText = '⚡️ SPEED UP! ⚡️';
+            notif.style.position = 'absolute';
+            notif.style.top = '25%';
+            notif.style.width = '100%';
+            notif.style.textAlign = 'center';
+            notif.style.color = '#DD2476';
+            notif.style.fontSize = '36px';
+            notif.style.fontWeight = '800';
+            notif.style.textShadow = '0 4px 10px rgba(0,0,0,0.5)';
+            notif.style.animation = 'popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards, fadeOut 0.8s ease-in 1.5s forwards';
+            document.getElementById('ui-layer').appendChild(notif);
+            
+            setTimeout(() => { if (notif.parentNode) notif.parentNode.removeChild(notif); }, 2500);
+        }
+    }
+
+    const player = {
+        x: 60,
+        y: 150,
+        width: 45,
+        height: 45,
+        vy: 0,
+        gravity: 0.8,
+        jumpPower: -12.5,
+        grounded: false,
+        draw() {
+            ctx.fillStyle = '#fff'; 
+            ctx.beginPath();
+            ctx.roundRect(this.x, this.y, this.width, this.height, 12);
+            ctx.fill();
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = '#0056b3';
+            ctx.stroke();
+            ctx.fillStyle = '#333';
+            ctx.beginPath();
+            ctx.arc(this.x + 30, this.y + 15, 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(this.x + 30, this.y + 30, 4, 0, Math.PI * 2);
+            ctx.fill();
+        },
+        update() {
+            this.y += this.vy;
+            const groundY = canvas.height - 60;
+            if (this.y + this.height < groundY) {
+                this.vy += this.gravity;
+                this.grounded = false;
+            } else {
+                this.vy = 0;
+                this.grounded = true;
+                this.y = groundY - this.height;
+            }
+            this.draw();
+        },
+        jump() {
+            if (this.grounded) {
+                this.vy = this.jumpPower;
+                this.grounded = false;
+                playSound('jump');
+            }
+        }
+    };
+
+    const obstacles = [];
+    class Obstacle {
+        constructor() {
+            this.width = 30 + Math.random() * 20;
+            this.height = 25 + Math.random() * 30;
+            this.x = canvas.width;
+            this.y = canvas.height - 60 - this.height;
+            this.color = ['#FF512F', '#DD2476', '#ffb703'][Math.floor(Math.random() * 3)];
+        }
+        draw() {
+            ctx.fillStyle = this.color;
+            ctx.beginPath();
+            ctx.roundRect(this.x, this.y, this.width, this.height, 8);
+            ctx.fill();
+        }
+        update() {
+            this.x -= gameSpeed;
+            this.draw();
+        }
+    }
+
+    const coins = [];
+    class Coin {
+        constructor(x, y) {
+            this.x = x;
+            this.y = y;
+            this.radius = 12;
+            this.sinOffset = Math.random() * Math.PI * 2; 
+        }
+        draw() {
+            const hoverY = this.y + Math.sin(frames * 0.1 + this.sinOffset) * 5;
+            ctx.fillStyle = '#FFD700'; 
+            ctx.beginPath();
+            ctx.arc(this.x, hoverY, this.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#DAA520';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.fillStyle = '#B8860B';
+            ctx.font = 'bold 14px Kanit';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('C', this.x, hoverY + 1);
+        }
+        update() {
+            this.x -= gameSpeed;
+            this.draw();
+        }
+    }
+
+    function init() {
+        obstacles.length = 0;
+        coins.length = 0;
+        player.y = canvas.height - 60 - player.height;
+        player.vy = 0;
+        score = 0;
+        frames = 0;
+        gameSpeed = 6;
+        level = 1; 
+        scoreDisplay.innerText = score;
+        state = 'PLAYING';
+        startScreen.style.display = 'none';
+        gameOverScreen.style.display = 'none';
+        animate();
+    }
+
+    function drawScenery() {
+        const groundY = canvas.height - 60;
+        ctx.fillStyle = '#2c3e50';
+        ctx.fillRect(0, groundY, canvas.width, 60);
+        ctx.fillStyle = '#34495e';
+        const offset = (frames * gameSpeed) % 40;
+        for(let i = 0; i < canvas.width + 40; i+=40) {
+            ctx.fillRect(i - offset, groundY + 10, 20, 10);
+            ctx.fillRect(i - offset + 10, groundY + 30, 20, 10);
+        }
+    }
+
+    function animate() {
+        if (state !== 'PLAYING') return;
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        drawScenery();
+        player.update();
+
+        let spawnRate = Math.max(40, 120 - (gameSpeed * 5)); 
+        if (frames % Math.floor(spawnRate) === 0) {
+            if (Math.random() > 0.4) {
+                let obs = new Obstacle();
+                obstacles.push(obs);
+                if(Math.random() > 0.6) {
+                    coins.push(new Coin(canvas.width, obs.y - 45));
+                }
+            } else {
+                let coinY = Math.random() > 0.5 ? canvas.height - 180 : canvas.height - 100;
+                coins.push(new Coin(canvas.width, coinY));
+            }
+        }
+
+        for (let i = 0; i < obstacles.length; i++) {
+            let obs = obstacles[i];
+            obs.update();
+
+            const margin = 5;
+            if (player.x + margin < obs.x + obs.width &&
+                player.x + player.width - margin > obs.x &&
+                player.y + margin < obs.y + obs.height &&
+                player.y + player.height - margin > obs.y) {
+                gameOver();
+            }
+
+            if (obs.x + obs.width < 0) {
+                obstacles.splice(i, 1); i--;
+                score += 10;
+                scoreDisplay.innerText = score;
+                checkLevelUp();
+            }
+        }
+
+        for (let i = 0; i < coins.length; i++) {
+            let coin = coins[i];
+            coin.update();
+            const hoverY = coin.y + Math.sin(frames * 0.1 + coin.sinOffset) * 5;
+
+            let testX = coin.x;
+            let testY = hoverY;
+            if (coin.x < player.x) testX = player.x;
+            else if (coin.x > player.x + player.width) testX = player.x + player.width;
+            if (hoverY < player.y) testY = player.y;
+            else if (hoverY > player.y + player.height) testY = player.y + player.height;
+
+            let distX = coin.x - testX;
+            let distY = hoverY - testY;
+            let distance = Math.sqrt((distX*distX) + (distY*distY));
+
+            if (distance <= coin.radius) {
+                coins.splice(i, 1); i--;
+                score += 50; 
+                scoreDisplay.innerText = score;
+                playSound('coin'); 
+                checkLevelUp();
+            } else if (coin.x + coin.radius < 0) {
+                coins.splice(i, 1); i--;
+            }
+        }
+
+        frames++;
+        animationId = requestAnimationFrame(animate);
+    }
+
+    function gameOver() {
+        state = 'GAMEOVER';
+        cancelAnimationFrame(animationId);
+        playSound('dead');
+        
+        let currentDisplayScore = 0;
+        finalScoreDisplay.innerText = 0;
+        lbYourScore.innerText = score.toLocaleString(); 
+        gameOverScreen.style.display = 'block';
+        
+        const countInterval = setInterval(() => {
+            currentDisplayScore += Math.ceil(score / 20) || 1;
+            if (currentDisplayScore >= score) {
+                currentDisplayScore = score;
+                clearInterval(countInterval);
+            }
+            finalScoreDisplay.innerText = currentDisplayScore;
+        }, 30);
+    }
+
+    function handleInput(e) {
+        if (state === 'PLAYING') player.jump();
+        if(e.type === 'touchstart') e.preventDefault(); // Prevents touch scrolling
+    }
+
+    window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') {
+            if (state === 'PLAYING') player.jump();
+            if (state === 'START' || state === 'GAMEOVER') init();
+            e.preventDefault();
+        }
+    });
+    
+    // Bind touch events optimized for mobile 
+    canvas.addEventListener('mousedown', handleInput);
+    canvas.addEventListener('touchstart', handleInput, {passive: false});
+
+    document.getElementById('start-btn').addEventListener('click', init);
+    document.getElementById('restart-btn').addEventListener('click', init);
+
+    setTimeout(() => {
+        resizeCanvas();
+        drawScenery();
+        player.draw();
+    }, 100);
+
+</script>
+
+</body>
+</html>
